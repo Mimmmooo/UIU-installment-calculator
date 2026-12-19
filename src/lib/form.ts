@@ -1,3 +1,4 @@
+import type { LateStage } from "./calculator";
 import { formatNumber } from "./format";
 import { parseBatch } from "./studentId";
 
@@ -13,6 +14,7 @@ export interface FormValues {
   other: YesNo;
   otherPercent: string;
   alreadyPaid: string;
+  late: LateStage[];
   trimesterId: string;
 }
 
@@ -24,7 +26,9 @@ export interface ParsedForm {
   feePerCredit: number;
   hasSpouseWaiver: boolean;
   otherPercent: number;
-  alreadyPaid: number;
+  /** Null when left empty. */
+  alreadyPaid: number | null;
+  late: LateStage[];
   trimesterId: string;
 }
 
@@ -81,7 +85,8 @@ export function validateForm(v: FormValues): { errors: FormErrors; data: ParsedF
       feePerCredit: feePerCredit!,
       hasSpouseWaiver: v.spouse === "yes",
       otherPercent: otherPercent!,
-      alreadyPaid: alreadyPaid!,
+      alreadyPaid: v.alreadyPaid.trim() === "" ? null : alreadyPaid,
+      late: v.late,
       trimesterId: v.trimesterId,
     },
   };

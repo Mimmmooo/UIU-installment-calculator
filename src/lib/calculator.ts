@@ -100,7 +100,10 @@ export function calculateFees(input: FeeInput): FeeBreakdown {
   };
 }
 
-export type StageId = "registration" | "first" | "second" | "third";
+/** What a student can be fined for. */
+export type LateStage = "registration" | "first" | "second" | "third";
+/** "fine" is the last payment left when the 3rd installment itself is late. */
+export type StageId = LateStage | "fine";
 
 export interface Stage {
   id: StageId;
@@ -112,33 +115,79 @@ export interface Stage {
   stillNeeded: number;
   /** Still needed at this stage if the earlier targets are met first. */
   payAtThisStage: number;
+  /** Fines already part of the bill this target is based on. */
+  finesIncluded: number;
+  /** Missing this stage added a fine to the bill. */
+  late: boolean;
 }
 
-export function calculateInstallments(total: number, registrationPayment: number, alreadyPaid = 0): Stage[] {
-  const registration = Math.min(registrationPayment, total);
-  const remaining = total - registration;
-  const [firstRate, secondRate] = policy.installmentRates;
-  const first = taka(remaining * firstRate);
-  // On tiny balances rounding both parts up could exceed the remainder.
-  const second = Math.min(taka(remaining * secondRate), remaining - first);
+export interface PaymentStatus {
+  /** Null when the student has not said; nothing is then assumed to be late. */
+  alreadyPaid?: number | null;
+  /** What the student says they were late for. */
+  late?: LateStage[];
+  /** Installments whose deadline has passed. */
+  passed?: StageId[];
+}
 
-  const amounts: [StageId, number][] = [
-    ["first", first],
-    ["second", second],
-    ["third", remaining - first - second],
-  ];
-  if (registrationPayment > 0) amounts.unshift(["registration", registration]);
+export interface PaymentPlan {
+  stages: Stage[];
+  lateFor: LateStage[];
+  fines: number;
+  /** The fee plus all fines. */
+  totalDue: number;
+}
 
-  let target = 0;
-  return amounts.map(([id, amount]) => {
-    const previousTarget = target;
-    target += amount;
-    return {
+/**
+ * Fines join the bill, so each milestone is a percentage of the bill as it
+ * stands then: a fine for one installment raises the ones after it.
+ *
+ * An installment is late if the student says so, or if its deadline has passed
+ * and the amount paid is still below its target.
+ */
+export function calculateInstallments(fee: number, registrationPayment: number, status: PaymentStatus = {}): PaymentPlan {
+  const { alreadyPaid = null, late = [], passed = [] } = status;
+  const paid = alreadyPaid ?? 0;
+  const lateFor: LateStage[] = [];
+  const stages: Stage[] = [];
+  const bill = () => fee + lateFor.length * policy.lateFine;
+
+  const addStage = (id: StageId, target: number) => {
+    const previousTarget = stages.at(-1)?.target ?? 0;
+    stages.push({
       id,
-      amount,
+      amount: target - previousTarget,
       target,
-      stillNeeded: Math.max(0, target - alreadyPaid),
-      payAtThisStage: Math.max(0, target - Math.max(previousTarget, alreadyPaid)),
-    };
-  });
+      stillNeeded: Math.max(0, target - paid),
+      payAtThisStage: Math.max(0, target - Math.max(previousTarget, paid)),
+      finesIncluded: bill() - fee,
+      late: false,
+    });
+  };
+
+  if (late.includes("registration")) lateFor.push("registration");
+  const registration = Math.min(registrationPayment, bill());
+  if (registrationPayment > 0) {
+    addStage("registration", registration);
+    stages[0].late = late.includes("registration");
+  }
+
+  const [firstRate, secondRate] = policy.installmentRates;
+  const cumulativeShare = {
+    first: (n: number) => taka(n * firstRate),
+    // On tiny balances rounding both parts up could exceed the remainder.
+    second: (n: number) => Math.min(taka(n * firstRate) + taka(n * secondRate), n),
+    third: (n: number) => n,
+  };
+  for (const id of ["first", "second", "third"] as const) {
+    const target = registration + cumulativeShare[id](bill() - registration);
+    addStage(id, target);
+    if (late.includes(id) || (alreadyPaid !== null && passed.includes(id) && paid < target)) {
+      stages.at(-1)!.late = true;
+      lateFor.push(id);
+    }
+  }
+  if (lateFor.includes("third")) addStage("fine", bill());
+
+  return { stages, lateFor, fines: bill() - fee, totalDue: bill() };
 }

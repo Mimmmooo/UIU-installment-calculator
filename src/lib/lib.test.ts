@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calculateFees, calculateInstallments } from "./calculator";
+import { calculateFees, calculateInstallments, type Stage } from "./calculator";
 import { parseNumber, validateForm, type FormValues } from "./form";
 import { todayInDhaka } from "./format";
 import { clearHistory, HISTORY_KEY, loadHistory, saveToHistory } from "./history";
@@ -119,23 +119,23 @@ describe("calculateFees", () => {
     it("carries the reduction into every installment", () => {
       const { total } = calculateFees({ ...rate, credits: 12, firstRetakeCredits: 3 });
       expect(total).toBe(74750);
-      expect(calculateInstallments(total, 20000).map((s) => s.amount)).toEqual([20000, 21900, 16425, 16425]);
+      expect(calculateInstallments(total, 20000).stages.map((s) => s.amount)).toEqual([20000, 21900, 16425, 16425]);
     });
   });
 });
 
 describe("calculateInstallments", () => {
-  const column = (stages: ReturnType<typeof calculateInstallments>, key: "amount" | "target" | "stillNeeded" | "payAtThisStage") =>
+  const column = (stages: Stage[], key: "amount" | "target" | "stillNeeded" | "payAtThisStage") =>
     stages.map((s) => s[key]);
 
   it("Test A: Tk. 20,000 registration", () => {
-    const s = calculateInstallments(84500, 20000);
+    const s = calculateInstallments(84500, 20000).stages;
     expect(column(s, "amount")).toEqual([20000, 25800, 19350, 19350]);
     expect(column(s, "target")).toEqual([20000, 45800, 65150, 84500]);
   });
 
   it("uses 40/70/100% of the whole bill without a registration payment", () => {
-    const s = calculateInstallments(84500, 0);
+    const s = calculateInstallments(84500, 0).stages;
     expect(s.map((x) => x.id)).toEqual(["first", "second", "third"]);
     expect(column(s, "target")).toEqual([33800, 59150, 84500]);
   });
@@ -143,21 +143,60 @@ describe("calculateInstallments", () => {
   it("always reconciles to the total", () => {
     for (let total = 0; total < 3000; total++)
       for (const reg of [0, 1000]) {
-        const s = calculateInstallments(total, reg);
+        const s = calculateInstallments(total, reg).stages;
         expect(column(s, "amount").reduce((a, b) => a + b, 0)).toBe(total);
         expect(Math.min(...column(s, "amount"))).toBeGreaterThanOrEqual(0);
       }
   });
 
   it("caps registration at the total", () => {
-    expect(column(calculateInstallments(15000, 20000), "amount")).toEqual([15000, 0, 0, 0]);
+    expect(column(calculateInstallments(15000, 20000).stages, "amount")).toEqual([15000, 0, 0, 0]);
   });
 
   it("counts money already paid once", () => {
-    const s = calculateInstallments(84500, 20000, 50000);
+    const s = calculateInstallments(84500, 20000, { alreadyPaid: 50000 }).stages;
     expect(column(s, "stillNeeded")).toEqual([0, 0, 15150, 34500]);
     expect(column(s, "payAtThisStage")).toEqual([0, 0, 15150, 19350]);
-    expect(column(calculateInstallments(84500, 20000, 90000), "stillNeeded")).toEqual([0, 0, 0, 0]);
+    expect(column(calculateInstallments(84500, 20000, { alreadyPaid: 90000 }).stages, "stillNeeded")).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("late fines", () => {
+  const targets = (plan: ReturnType<typeof calculateInstallments>) => plan.stages.map((s) => s.target);
+
+  it("adds late registration to the bill before any percentage", () => {
+    const plan = calculateInstallments(84500, 20000, { late: ["registration"] });
+    // 85,000 in all, so the percentages apply to 65,000.
+    expect(targets(plan)).toEqual([20000, 46000, 65500, 85000]);
+    expect(plan).toMatchObject({ fines: 500, totalDue: 85000, lateFor: ["registration"] });
+    expect(targets(calculateInstallments(84500, 0, { late: ["registration"] }))).toEqual([34000, 59500, 85000]);
+  });
+
+  it("raises only the installments after a late one", () => {
+    const plan = calculateInstallments(84500, 20000, { late: ["first"] });
+    expect(targets(plan)).toEqual([20000, 45800, 65500, 85000]);
+    expect(plan.stages.map((s) => s.finesIncluded)).toEqual([0, 0, 500, 500]);
+  });
+
+  it("collects a fine for every late payment, the last one on its own", () => {
+    const plan = calculateInstallments(84500, 20000, { late: ["third", "first", "registration", "second"] });
+    expect(targets(plan)).toEqual([20000, 46000, 65850, 86000, 86500]);
+    expect(plan.stages.at(-1)).toMatchObject({ id: "fine", amount: 500 });
+    expect(plan.lateFor).toEqual(["registration", "first", "second", "third"]);
+    expect(plan.stages.reduce((sum, s) => sum + s.amount, 0)).toBe(plan.totalDue);
+  });
+
+  it("detects a missed deadline from the amount paid", () => {
+    const passed: Stage["id"][] = ["first", "second"];
+    const lateFor = (alreadyPaid: number | null, late: "first"[] = []) =>
+      calculateInstallments(84500, 20000, { alreadyPaid, passed, late }).lateFor;
+    expect(lateFor(30000)).toEqual(["first", "second"]);
+    expect(lateFor(45800)).toEqual(["second"]);
+    expect(lateFor(65150)).toEqual([]);
+    // Paid up now, but says the 1st was late: the fine lifts the 2nd target to 65,500.
+    expect(lateFor(65500, ["first"])).toEqual(["first"]);
+    expect(lateFor(65499, ["first"])).toEqual(["first", "second"]);
+    expect(lateFor(null)).toEqual([]);
   });
 });
 
@@ -188,7 +227,7 @@ describe("batch and policy lookup", () => {
 describe("form validation", () => {
   const valid: FormValues = {
     studentId: "0112520456", credits: "12", firstRetakeCredits: "", nonWaivableCredits: "", feePerCredit: "6,500", spouse: "no", other: "no",
-    otherPercent: "", alreadyPaid: "", trimesterId: "",
+    otherPercent: "", alreadyPaid: "", late: [], trimesterId: "",
   };
 
   it("parses numbers strictly", () => {
@@ -205,7 +244,7 @@ describe("form validation", () => {
   it("reports each invalid field", () => {
     const { errors, data } = validateForm({
       studentId: "12", credits: "0", firstRetakeCredits: "-1", nonWaivableCredits: "x", feePerCredit: "-1", spouse: "", other: "yes",
-      otherPercent: "101", alreadyPaid: "-3", trimesterId: "",
+      otherPercent: "101", alreadyPaid: "-3", late: [], trimesterId: "",
     });
     expect(data).toBeNull();
     expect(Object.keys(errors).sort()).toEqual([

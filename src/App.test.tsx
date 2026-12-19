@@ -89,6 +89,28 @@ describe("App", () => {
     expect(screen.getByText(/works once for each course/)).toBeTruthy();
   });
 
+  it("adds ticked and detected late fines to the total", async () => {
+    render(<App />);
+    const user = await fill();
+    await user.click(group(/spouse/i).getByLabelText("No"));
+    await user.click(group(/other/i).getByLabelText("No"));
+    await user.type(field(/^Already paid/), "46000");
+    await user.click(field("Late registration"));
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+
+    // Registration was ticked. The 2nd deadline has passed with too little paid.
+    const line = (label: string) => screen.getByText(label).closest(".line")!.textContent!.replaceAll("\u00a0", " ");
+    expect(line("Late fines")).toContain("Registration, 2nd installment, Tk. 500 eachTk. 1,000");
+    expect(line("Total for the trimester")).toContain("Tk. 85,500");
+    expect(screen.getAllByText(/late fine added to your total/)).toHaveLength(2);
+    const third = screen.getByRole("heading", { name: "3rd installment" }).closest("li")!.textContent!.replaceAll("\u00a0", " ");
+    expect(third).toMatch(/should reach Tk\. 85,500.*includes Tk\. 1,000 in late fines/);
+
+    await user.click(field("Late registration"));
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+    expect(line("Total for the trimester")).toContain("Tk. 85,000");
+  });
+
   it("focuses the first invalid field and shows no result", async () => {
     render(<App />);
     const user = userEvent.setup();

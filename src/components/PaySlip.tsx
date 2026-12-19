@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { calculateFees, calculateInstallments, type FeeBreakdown, type Stage, type StageId } from "../lib/calculator";
+import { calculateFees, calculateInstallments, type FeeBreakdown, type PaymentPlan, type Stage, type StageId } from "../lib/calculator";
 import type { ParsedForm } from "../lib/form";
 import { formatDate, formatNumber, formatTaka } from "../lib/format";
 import { findRegistrationRule, policy } from "../lib/policy";
@@ -9,6 +9,7 @@ const STAGE_NAMES: Record<StageId, string> = {
   first: "1st installment",
   second: "2nd installment",
   third: "3rd installment",
+  fine: "Fine for the 3rd installment",
 };
 
 interface Props {
@@ -42,10 +43,16 @@ export function PaySlip({ ref, result, stale, today }: Props) {
     otherWaiverPercent: result.otherPercent,
   });
   const rule = findRegistrationRule(Number(result.batch));
-  const stages = calculateInstallments(fees.total, rule?.registrationPayment ?? 0, result.alreadyPaid);
   const trimester = policy.trimesters.find((t) => t.id === result.trimesterId);
   const deadlineOf = (id: StageId) =>
-    id === "registration" ? undefined : trimester?.deadlines[{ first: 0, second: 1, third: 2 }[id]];
+    id === "registration" || id === "fine" ? undefined : trimester?.deadlines[{ first: 0, second: 1, third: 2 }[id]];
+  const hasPassed = (id: StageId) => today > (deadlineOf(id) ?? today);
+  const plan = calculateInstallments(fees.total, rule?.registrationPayment ?? 0, {
+    alreadyPaid: result.alreadyPaid,
+    late: result.late,
+    passed: (["first", "second", "third"] as const).filter(hasPassed),
+  });
+  const paid = result.alreadyPaid ?? 0;
 
   return (
     <section className="slip" aria-labelledby="slip-title">
@@ -63,11 +70,11 @@ export function PaySlip({ ref, result, stale, today }: Props) {
         </p>
       </div>
 
-      {result.alreadyPaid > 0 && <Progress paid={result.alreadyPaid} total={fees.total} stages={stages} />}
+      {paid > 0 && <Progress paid={paid} total={plan.totalDue} stages={plan.stages} />}
 
       <ol className="stubs">
-        {stages.map((stage) => (
-          <Stub key={stage.id} stage={stage} deadline={deadlineOf(stage.id)} today={today} paid={result.alreadyPaid} />
+        {plan.stages.map((stage) => (
+          <Stub key={stage.id} stage={stage} deadline={deadlineOf(stage.id)} passed={hasPassed(stage.id)} paid={paid} />
         ))}
       </ol>
       {trimester ? (
@@ -81,8 +88,8 @@ export function PaySlip({ ref, result, stale, today }: Props) {
         </p>
       )}
 
-      <Breakdown input={result} fees={fees} />
-      <Notices input={result} fees={fees} hasRule={rule !== null} registrationPayment={rule?.registrationPayment ?? 0} />
+      <Breakdown input={result} fees={fees} plan={plan} />
+      <Notices input={result} fees={fees} fines={plan.fines} hasRule={rule !== null} registrationPayment={rule?.registrationPayment ?? 0} />
     </section>
   );
 }
@@ -113,19 +120,21 @@ function Progress({ paid, total, stages }: { paid: number; total: number; stages
   );
 }
 
-function Stub({ stage, deadline, today, paid }: { stage: Stage; deadline?: string; today: string; paid: number }) {
+function Stub({ stage, deadline, passed, paid }: { stage: Stage; deadline?: string; passed: boolean; paid: number }) {
   const name = STAGE_NAMES[stage.id];
   const done = stage.stillNeeded === 0;
-  const missed = !done && deadline !== undefined && today > deadline;
-  const isRegistration = stage.id === "registration";
+  const isInstallment = stage.id !== "registration" && stage.id !== "fine";
+  const fine = formatTaka(policy.lateFine);
 
   return (
     <li className={`stub${done ? " done" : ""}`}>
       <div className="stub-head">
         <h3>{name}</h3>
         <p>
-          {isRegistration ? (
+          {stage.id === "registration" ? (
             "When you register"
+          ) : stage.id === "fine" ? (
+            "With anything you still owe"
           ) : deadline ? (
             <>
               By <time dateTime={deadline}>{formatDate(deadline)}</time>
@@ -140,25 +149,29 @@ function Stub({ stage, deadline, today, paid }: { stage: Stage; deadline?: strin
         <strong>{formatTaka(stage.payAtThisStage)}</strong>
       </p>
       <p className="detail">
-        {isRegistration ? "At registration" : `By ${name} deadline`}, total paid should reach{" "}
+        {isInstallment ? `By ${name} deadline` : stage.id === "fine" ? "To clear your bill" : "At registration"}, total paid should reach{" "}
         <b>{formatTaka(stage.target)}</b>. {paid > 0 && <>You have paid {formatTaka(paid)}. </>}
         You still need to pay <b>{formatTaka(stage.stillNeeded)}</b>
         {stage.stillNeeded > stage.payAtThisStage && ", including the earlier stages"}.
+        {stage.finesIncluded > 0 && <> Your total now includes {formatTaka(stage.finesIncluded)} in late fines.</>}
       </p>
-      {missed && (
+      {stage.late && (
         <p className="fine">
-          This date has passed. If you have not paid {formatTaka(stage.target)} in total, a {formatTaka(policy.lateFine)}{" "}
-          fine may already apply.
+          {fine} late fine added to your total{stage.id !== "registration" && ", counted from the next payment"}.
         </p>
       )}
-      {!missed && !done && !isRegistration && (
-        <p className="detail">Missing this can add a {formatTaka(policy.lateFine)} fine.</p>
+      {isInstallment && !stage.late && !done && (
+        <p className={passed ? "fine" : "detail"}>
+          {passed
+            ? `This date has passed. If you had not paid ${formatTaka(stage.target)} by then, tick “${name} late” in the form to add the ${fine} fine.`
+            : `Missing this can add a ${fine} fine.`}
+        </p>
       )}
     </li>
   );
 }
 
-function Breakdown({ input, fees }: { input: ParsedForm; fees: FeeBreakdown }) {
+function Breakdown({ input, fees, plan }: { input: ParsedForm; fees: FeeBreakdown; plan: PaymentPlan }) {
   const hasSpecialCredits = input.firstRetakeCredits > 0 || input.nonWaivableCredits > 0;
   const atFullRate = (credits: number) => `${formatNumber(credits)} credits at ${formatTaka(input.feePerCredit)} each`;
   return (
@@ -210,8 +223,16 @@ function Breakdown({ input, fees }: { input: ParsedForm; fees: FeeBreakdown }) {
         <Line label="Trimester fee" note="Never discounted">
           {formatTaka(fees.trimesterFee)}
         </Line>
+        {plan.fines > 0 && (
+          <Line
+            label="Late fines"
+            note={`${plan.lateFor.map((id) => STAGE_NAMES[id]).join(", ")}, ${formatTaka(policy.lateFine)} each`}
+          >
+            {formatTaka(plan.fines)}
+          </Line>
+        )}
         <Line label="Total for the trimester" total>
-          {formatTaka(fees.total)}
+          {formatTaka(plan.totalDue)}
         </Line>
       </dl>
     </div>
@@ -233,11 +254,12 @@ function Line({ label, note, total, children }: { label: string; note?: string; 
 interface NoticesProps {
   input: ParsedForm;
   fees: FeeBreakdown;
+  fines: number;
   hasRule: boolean;
   registrationPayment: number;
 }
 
-function Notices({ input, fees, hasRule, registrationPayment }: NoticesProps) {
+function Notices({ input, fees, fines, hasRule, registrationPayment }: NoticesProps) {
   const { undergraduate, graduate } = policy.waiverMinimumCredits;
   const gpaBatch = policy.spouseInitialGpaFromBatch;
   const hasSecondAward = fees.secondAwardPercent > 0;
@@ -258,7 +280,7 @@ function Notices({ input, fees, hasRule, registrationPayment }: NoticesProps) {
   if (fees.spouseAmount > 0 && fees.secondAwardAmount > 0)
     notices.push({
       title: "Custom calculation: two awards together",
-      text: `This takes the spouse waiver first, then your other award. UIU’s published policy allows only the best single award. On that basis your total would be ${formatTaka(fees.bestAwardOnlyTotal)}, not ${formatTaka(fees.total)}. Ask UIU which applies before you pay.`,
+      text: `This takes the spouse waiver first, then your other award. UIU’s published policy allows only the best single award. On that basis your total would be ${formatTaka(fees.bestAwardOnlyTotal + fines)}, not ${formatTaka(fees.total + fines)}. Ask UIU which applies before you pay.`,
     });
 
   if (input.hasSpouseWaiver) {

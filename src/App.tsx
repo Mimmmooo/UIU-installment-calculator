@@ -16,6 +16,7 @@ const emptyForm = (): FormValues => ({
   other: "",
   otherPercent: "",
   alreadyPaid: "",
+  late: [],
   trimesterId: currentTrimester(todayInDhaka())?.id ?? "",
 });
 

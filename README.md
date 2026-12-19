@@ -19,6 +19,7 @@ Enter your credits and fee per credit, and the calculator shows:
 - **Your total fee** for the trimester, including the Tk. 6,500 trimester fee.
 - **What to pay by each deadline**, with the current installment dates.
 - **What you still owe**, if you enter the amount you have already paid.
+- **Late fines**, added to your total and to the payments that follow.
 - **Your waiver or scholarship**, taken off step by step.
 - **The 50% reduction** for courses you retake or repeat for the first time.
 
@@ -38,7 +39,7 @@ It reads your batch from your student ID and applies the payment rule for that b
 2. Enter your student ID, registered credits and fee per credit.
 3. If you have any, enter your first-time retake or repeat credits, and the credits of other courses that don't get a waiver or scholarship.
 4. Choose Yes or No for the spouse waiver and for any other scholarship or waiver.
-5. Add what you have already paid this trimester, if anything.
+5. Add what you have already paid this trimester, and tick anything you were late for.
 6. Select **Calculate**.
 
 ## How installments work
@@ -50,7 +51,16 @@ It reads your batch from your student ID and applies the payment rule for that b
 | By the 2nd deadline | 70% of the remaining fee | 70% of the total fee |
 | By the 3rd deadline | The full fee | The full fee |
 
-These percentages are running totals, not separate payments. UIU can fine you Tk. 500 each time you miss one.
+These percentages are running totals, not separate payments.
+
+## Late fines
+
+Registering late costs Tk. 500, and so does each installment deadline you miss. Fines become part of your total, so the percentages for your next installments are worked out on the new total.
+
+- Tick what you were late for under **Late fines**.
+- If you enter what you have already paid, the calculator also finds any deadline that has passed without enough paid, and adds that fine for you.
+
+Your plan shows which fines were added and how much they come to.
 
 ## Retake, thesis and project courses
 

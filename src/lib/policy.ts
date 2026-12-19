@@ -36,6 +36,7 @@ export const policy = {
   /** Minimum credits UIU requires for the sibling/spouse waiver. */
   waiverMinimumCredits: { undergraduate: 9, graduate: 6 },
   installmentRates: [0.4, 0.3, 0.3] as [number, number, number],
+  /** Charged for late registration and for each missed installment deadline. */
   lateFine: 500,
 
   /**

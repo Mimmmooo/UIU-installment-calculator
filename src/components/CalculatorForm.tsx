@@ -1,8 +1,16 @@
 import type { Ref } from "react";
+import type { LateStage } from "../lib/calculator";
 import type { FormErrors, FormValues, YesNo } from "../lib/form";
 import { formatTaka } from "../lib/format";
 import { policy } from "../lib/policy";
 import { StudentIdField } from "./StudentIdField";
+
+const LATE_OPTIONS: [LateStage, string][] = [
+  ["registration", "Late registration"],
+  ["first", "1st installment late"],
+  ["second", "2nd installment late"],
+  ["third", "3rd installment late"],
+];
 
 interface Props {
   ref: Ref<HTMLFormElement>;
@@ -113,6 +121,27 @@ export function CalculatorForm({ ref, values, errors, history, onChange, onSubmi
         error={errors.alreadyPaid}
         onChange={(alreadyPaid) => onChange({ alreadyPaid })}
       />
+
+      <fieldset className="field" aria-describedby="late-note">
+        <legend>Late fines (optional)</legend>
+        <div className="choices late">
+          {LATE_OPTIONS.map(([stage, label]) => (
+            <label key={stage}>
+              <input
+                type="checkbox"
+                checked={values.late.includes(stage)}
+                onChange={(e) =>
+                  onChange({ late: e.target.checked ? [...values.late, stage] : values.late.filter((s) => s !== stage) })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p id="late-note" className="hint">
+          Tick each one you were late for. Each adds {formatTaka(policy.lateFine)} to your total.
+        </p>
+      </fieldset>
 
       <div className="actions">
         <button type="submit" className="primary">
