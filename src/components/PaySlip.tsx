@@ -36,6 +36,8 @@ export function PaySlip({ ref, result, stale, today }: Props) {
   const fees = calculateFees({
     credits: result.credits,
     feePerCredit: result.feePerCredit,
+    firstRetakeCredits: result.firstRetakeCredits,
+    nonWaivableCredits: result.nonWaivableCredits,
     spousePercent: result.hasSpouseWaiver ? policy.spouseWaiverPercent : 0,
     otherWaiverPercent: result.otherPercent,
   });
@@ -157,22 +159,31 @@ function Stub({ stage, deadline, today, paid }: { stage: Stage; deadline?: strin
 }
 
 function Breakdown({ input, fees }: { input: ParsedForm; fees: FeeBreakdown }) {
+  const hasSpecialCredits = input.firstRetakeCredits > 0 || input.nonWaivableCredits > 0;
+  const atFullRate = (credits: number) => `${formatNumber(credits)} credits at ${formatTaka(input.feePerCredit)} each`;
   return (
     <div className="breakdown">
       <h3>How the fee adds up</h3>
       <dl>
-        <Line label="Tuition" note={`${formatNumber(input.credits)} credits at ${formatTaka(input.feePerCredit)} each`}>
-          {formatTaka(fees.baseTuition)}
-        </Line>
-        {input.hasSpouseWaiver && (
+        {(fees.regularCredits > 0 || !hasSpecialCredits) && (
+          <Line label={hasSpecialCredits ? "Regular eligible tuition" : "Tuition"} note={atFullRate(fees.regularCredits)}>
+            {formatTaka(fees.regularTuition)}
+          </Line>
+        )}
+        {fees.spouseAmount > 0 && (
           <>
-            <Line label="Spouse waiver" note={`${policy.spouseWaiverPercent}% of ${formatTaka(fees.baseTuition)}, all credits`}>
+            <Line
+              label="Spouse waiver"
+              note={`${policy.spouseWaiverPercent}% of ${formatTaka(fees.regularTuition)}, all ${hasSpecialCredits ? "regular " : ""}credits`}
+            >
               −{formatTaka(fees.spouseAmount)}
             </Line>
-            <Line label="Tuition after spouse waiver">{formatTaka(fees.tuitionAfterSpouse)}</Line>
+            <Line label={hasSpecialCredits ? "Regular tuition after spouse waiver" : "Tuition after spouse waiver"}>
+              {formatTaka(fees.tuitionAfterSpouse)}
+            </Line>
           </>
         )}
-        {fees.secondAwardPercent > 0 && (
+        {fees.secondAwardPercent > 0 && fees.secondAwardCredits > 0 && (
           <Line
             label="Scholarship or other waiver"
             note={`${formatNumber(fees.secondAwardPercent)}% of ${formatTaka(fees.secondAwardBase)}, on ${formatNumber(fees.secondAwardCredits)} credits`}
@@ -180,7 +191,22 @@ function Breakdown({ input, fees }: { input: ParsedForm; fees: FeeBreakdown }) {
             −{formatTaka(fees.secondAwardAmount)}
           </Line>
         )}
-        <Line label="Net tuition">{formatTaka(fees.netTuition)}</Line>
+        {input.firstRetakeCredits > 0 && (
+          <>
+            <Line label="First-time retake/repeat tuition" note={atFullRate(input.firstRetakeCredits)}>
+              {formatTaka(fees.firstRetakeTuition)}
+            </Line>
+            <Line label="First-time retake/repeat reduction" note={`${policy.firstRetakeReductionPercent}%, first attempt only`}>
+              −{formatTaka(fees.firstRetakeReduction)}
+            </Line>
+          </>
+        )}
+        {input.nonWaivableCredits > 0 && (
+          <Line label="Non-waivable course tuition" note={`${atFullRate(input.nonWaivableCredits)}, no discount`}>
+            {formatTaka(fees.nonWaivableTuition)}
+          </Line>
+        )}
+        <Line label="Final payable tuition">{formatTaka(fees.netTuition)}</Line>
         <Line label="Trimester fee" note="Never discounted">
           {formatTaka(fees.trimesterFee)}
         </Line>
@@ -215,6 +241,7 @@ function Notices({ input, fees, hasRule, registrationPayment }: NoticesProps) {
   const { undergraduate, graduate } = policy.waiverMinimumCredits;
   const gpaBatch = policy.spouseInitialGpaFromBatch;
   const hasSecondAward = fees.secondAwardPercent > 0;
+  const hasAward = input.hasSpouseWaiver || hasSecondAward;
   const notices: { title: string; text: string }[] = [];
 
   if (!hasRule)
@@ -228,7 +255,7 @@ function Notices({ input, fees, hasRule, registrationPayment }: NoticesProps) {
       text: `For batches before 252, the UIU calendar sets the milestones at 40%, 70% and 100% of the whole bill. UIU may still ask for a part payment before you register. It counts towards these totals.`,
     });
 
-  if (input.hasSpouseWaiver && hasSecondAward)
+  if (fees.spouseAmount > 0 && fees.secondAwardAmount > 0)
     notices.push({
       title: "Custom calculation: two awards together",
       text: `This takes the spouse waiver first, then your other award. UIU’s published policy allows only the best single award. On that basis your total would be ${formatTaka(fees.bestAwardOnlyTotal)}, not ${formatTaka(fees.total)}. Ask UIU which applies before you pay.`,
@@ -256,16 +283,27 @@ function Notices({ input, fees, hasRule, registrationPayment }: NoticesProps) {
       });
   }
 
-  if (hasSecondAward && input.credits > policy.secondAwardCreditCap)
+  if (hasSecondAward && fees.regularCredits > policy.secondAwardCreditCap)
     notices.push({
       title: `Limited to ${policy.secondAwardCreditCap} credits`,
       text: `Your scholarship or other waiver is not applied to credits above ${policy.secondAwardCreditCap}. Confirm with UIU that this limit applies to your award.`,
     });
 
-  if (input.hasSpouseWaiver || hasSecondAward)
+  if (hasAward && fees.regularCredits === 0)
     notices.push({
-      title: "Courses that may not count",
-      text: "Awards usually exclude thesis, project, internship, retake and repeat courses. If you have any, your fee will be higher than shown.",
+      title: "Your waiver or scholarship is not used",
+      text: "All your credits are in courses that regular waivers and scholarships do not cover.",
+    });
+  else if (hasAward && input.firstRetakeCredits === 0 && input.nonWaivableCredits === 0)
+    notices.push({
+      title: "Courses without a waiver or scholarship",
+      text: "Thesis, project, internship, retake and repeat courses are not covered. If you have any, enter their credits in the form.",
+    });
+
+  if (input.firstRetakeCredits > 0)
+    notices.push({
+      title: `${policy.firstRetakeReductionPercent}% off works once for each course`,
+      text: "It applies only the first time you retake or repeat a course. Enter later attempts as credits not eligible for regular waiver/scholarship, at full fee.",
     });
 
   if (notices.length === 0) return null;

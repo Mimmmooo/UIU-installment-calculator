@@ -9,6 +9,8 @@ import { currentTrimester, policy } from "./lib/policy";
 const emptyForm = (): FormValues => ({
   studentId: "",
   credits: "",
+  firstRetakeCredits: "",
+  nonWaivableCredits: "",
   feePerCredit: "",
   spouse: "",
   other: "",
@@ -16,6 +18,9 @@ const emptyForm = (): FormValues => ({
   alreadyPaid: "",
   trimesterId: currentTrimester(todayInDhaka())?.id ?? "",
 });
+
+/** These are checked against each other, so editing one clears errors on all. */
+const CREDIT_FIELDS = ["credits", "firstRetakeCredits", "nonWaivableCredits"] as const;
 
 export function App() {
   const [values, setValues] = useState(emptyForm);
@@ -40,6 +45,7 @@ export function App() {
     setErrors((e) => {
       const next = { ...e };
       for (const key of Object.keys(patch) as (keyof FormValues)[]) delete next[key];
+      if (CREDIT_FIELDS.some((key) => key in patch)) for (const key of CREDIT_FIELDS) delete next[key];
       return next;
     });
     setStale(true);

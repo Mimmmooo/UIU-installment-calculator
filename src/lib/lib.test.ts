@@ -9,7 +9,7 @@ import { parseBatch } from "./studentId";
 describe("calculateFees", () => {
   it("Test A: no awards", () => {
     const f = calculateFees({ credits: 12, feePerCredit: 6500, spousePercent: 0 });
-    expect(f).toMatchObject({ baseTuition: 78000, spouseAmount: 0, secondAwardAmount: 0, total: 84500 });
+    expect(f).toMatchObject({ regularTuition: 78000, spouseAmount: 0, secondAwardAmount: 0, total: 84500 });
   });
 
   it("Test B: scholarship capped at 13 credits", () => {
@@ -36,7 +36,7 @@ describe("calculateFees", () => {
       scholarshipPercent: 25,
     });
     expect(f).toMatchObject({
-      baseTuition: 97500,
+      regularTuition: 97500,
       spouseAmount: 19500,
       tuitionAfterSpouse: 78000,
       secondAwardBase: 67600,
@@ -51,8 +51,76 @@ describe("calculateFees", () => {
 
   it("keeps displayed lines adding up when amounts are fractional", () => {
     const f = calculateFees({ credits: 13.5, feePerCredit: 4333.33, spousePercent: 17.5, scholarshipPercent: 33.3 });
-    expect(f.baseTuition - f.spouseAmount - f.secondAwardAmount).toBe(f.netTuition);
-    for (const n of Object.values(f).slice(0, 3)) expect(Number.isInteger(n)).toBe(true);
+    expect(f.regularTuition - f.spouseAmount - f.secondAwardAmount).toBe(f.netTuition);
+    for (const n of [f.regularTuition, f.spouseAmount, f.netTuition]) expect(Number.isInteger(n)).toBe(true);
+  });
+
+  describe("credits without regular awards", () => {
+    const rate = { feePerCredit: 6500, spousePercent: 0 };
+
+    it("halves first-time retakes and gives them no award", () => {
+      const f = calculateFees({ ...rate, credits: 12, firstRetakeCredits: 3, scholarshipPercent: 25 });
+      expect(f).toMatchObject({
+        regularCredits: 9,
+        regularTuition: 58500,
+        secondAwardAmount: 14625,
+        firstRetakeTuition: 19500,
+        firstRetakeReduction: 9750,
+        netTuition: 53625,
+      });
+    });
+
+    it("charges the full fee for second or later retakes, thesis and capstone", () => {
+      const f = calculateFees({ ...rate, credits: 12, nonWaivableCredits: 3, scholarshipPercent: 25 });
+      expect(f).toMatchObject({ firstRetakeReduction: 0, nonWaivableTuition: 19500, secondAwardAmount: 14625, netTuition: 63375 });
+    });
+
+    it("keeps mixed categories apart, with every award on regular credits only", () => {
+      const f = calculateFees({
+        feePerCredit: 6500, credits: 15, firstRetakeCredits: 3, nonWaivableCredits: 4, spousePercent: 20, scholarshipPercent: 25,
+      });
+      expect(f).toMatchObject({
+        regularCredits: 8,
+        regularTuition: 52000,
+        spouseAmount: 10400,
+        secondAwardBase: 41600,
+        secondAwardAmount: 10400,
+        firstRetakeReduction: 9750,
+        nonWaivableTuition: 26000,
+        netTuition: 31200 + 9750 + 26000,
+        total: 73450,
+        // 25% of 52,000 beats the 20% spouse waiver.
+        bestAwardOnlyTotal: 39000 + 9750 + 26000 + 6500,
+      });
+    });
+
+    it("applies the 13-credit limit to regular credits", () => {
+      const at = (nonWaivableCredits: number) =>
+        calculateFees({ ...rate, credits: 18, nonWaivableCredits, scholarshipPercent: 25 }).secondAwardCredits;
+      expect([at(0), at(5), at(6)]).toEqual([13, 13, 12]);
+    });
+
+    it("ignores awards when no credit is regular", () => {
+      const f = calculateFees({ feePerCredit: 6500, credits: 6, firstRetakeCredits: 3, nonWaivableCredits: 3, spousePercent: 20, scholarshipPercent: 100 });
+      expect(f).toMatchObject({ regularTuition: 0, spouseAmount: 0, secondAwardAmount: 0, netTuition: 29250 });
+    });
+
+    it("adds up and stays exact with fractional amounts", () => {
+      for (let i = 0; i < 400; i++) {
+        const input = { credits: 15, feePerCredit: 4333.33 + i * 0.37, firstRetakeCredits: 1.5, nonWaivableCredits: 2.25, spousePercent: 17.5, scholarshipPercent: 33.3 };
+        const f = calculateFees(input);
+        const sum = f.regularTuition - f.spouseAmount - f.secondAwardAmount + f.firstRetakeTuition - f.firstRetakeReduction + f.nonWaivableTuition;
+        const exact = input.feePerCredit * (11.25 * 0.825 * 0.667 + 0.75 + 2.25);
+        expect(sum).toBe(f.netTuition);
+        expect(Math.abs(f.netTuition - exact)).toBeLessThanOrEqual(0.501);
+      }
+    });
+
+    it("carries the reduction into every installment", () => {
+      const { total } = calculateFees({ ...rate, credits: 12, firstRetakeCredits: 3 });
+      expect(total).toBe(74750);
+      expect(calculateInstallments(total, 20000).map((s) => s.amount)).toEqual([20000, 21900, 16425, 16425]);
+    });
   });
 });
 
@@ -119,7 +187,7 @@ describe("batch and policy lookup", () => {
 
 describe("form validation", () => {
   const valid: FormValues = {
-    studentId: "0112520456", credits: "12", feePerCredit: "6,500", spouse: "no", other: "no",
+    studentId: "0112520456", credits: "12", firstRetakeCredits: "", nonWaivableCredits: "", feePerCredit: "6,500", spouse: "no", other: "no",
     otherPercent: "", alreadyPaid: "", trimesterId: "",
   };
 
@@ -136,11 +204,23 @@ describe("form validation", () => {
 
   it("reports each invalid field", () => {
     const { errors, data } = validateForm({
-      studentId: "12", credits: "0", feePerCredit: "-1", spouse: "", other: "yes",
+      studentId: "12", credits: "0", firstRetakeCredits: "-1", nonWaivableCredits: "x", feePerCredit: "-1", spouse: "", other: "yes",
       otherPercent: "101", alreadyPaid: "-3", trimesterId: "",
     });
     expect(data).toBeNull();
-    expect(Object.keys(errors).sort()).toEqual(["alreadyPaid", "credits", "feePerCredit", "otherPercent", "spouse", "studentId"]);
+    expect(Object.keys(errors).sort()).toEqual([
+      "alreadyPaid", "credits", "feePerCredit", "firstRetakeCredits", "nonWaivableCredits", "otherPercent", "spouse", "studentId",
+    ]);
+  });
+
+  it("limits special credits to the registered credits", () => {
+    const check = (firstRetakeCredits: string, nonWaivableCredits: string) =>
+      Object.keys(validateForm({ ...valid, firstRetakeCredits, nonWaivableCredits }).errors);
+    expect(check("", "")).toEqual([]);
+    expect(check("6", "6")).toEqual([]);
+    expect(check("6", "6.5")).toEqual(["nonWaivableCredits"]);
+    expect(check("13", "")).toEqual(["firstRetakeCredits"]);
+    expect(validateForm({ ...valid, credits: "0.3", firstRetakeCredits: "0.1", nonWaivableCredits: "0.2" }).data).not.toBeNull();
   });
 });
 

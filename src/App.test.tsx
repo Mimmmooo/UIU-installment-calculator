@@ -60,6 +60,35 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "Registration" })).toBeNull();
   });
 
+  it("separates retake and non-eligible credits, and blocks too many", async () => {
+    render(<App />);
+    const user = await fill("0112520456", "15");
+    await user.type(field(/^First-time Retake/), "3");
+    await user.type(field(/^Credits Not Eligible for Regular Waiver\/Scholarship/), "14");
+    await user.click(group(/spouse/i).getByLabelText("No"));
+    await user.click(group(/other/i).getByLabelText("Yes"));
+    await user.type(field(/percentage/), "25");
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+    expect(document.activeElement).toBe(field(/^Credits Not Eligible/));
+    expect(screen.getByText(/add up to 17, but you registered 15/)).toBeTruthy();
+
+    // Correcting the registered credits clears the error on the other field too.
+    await user.clear(field("Registered credits"));
+    expect(screen.queryByText(/add up to 17/)).toBeNull();
+    await user.type(field("Registered credits"), "15");
+    await user.clear(field(/^Credits Not Eligible/));
+    await user.type(field(/^Credits Not Eligible/), "4");
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+
+    const amount = (label: string) => screen.getByText(label).closest(".line")!.querySelector("dd")!.textContent!.replaceAll("\u00a0", " ");
+    expect(amount("Regular eligible tuition")).toBe("Tk. 52,000");
+    expect(amount("Scholarship or other waiver")).toBe("−Tk. 13,000");
+    expect(amount("First-time retake/repeat reduction")).toBe("−Tk. 9,750");
+    expect(amount("Non-waivable course tuition")).toBe("Tk. 26,000");
+    expect(amount("Final payable tuition")).toBe("Tk. 74,750");
+    expect(screen.getByText(/works once for each course/)).toBeTruthy();
+  });
+
   it("focuses the first invalid field and shows no result", async () => {
     render(<App />);
     const user = userEvent.setup();

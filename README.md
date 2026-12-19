@@ -20,6 +20,7 @@ Enter your credits and fee per credit, and the calculator shows:
 - **What to pay by each deadline**, with the current installment dates.
 - **What you still owe**, if you enter the amount you have already paid.
 - **Your waiver or scholarship**, taken off step by step.
+- **The 50% reduction** for courses you retake or repeat for the first time.
 
 It reads your batch from your student ID and applies the payment rule for that batch.
 
@@ -35,9 +36,10 @@ It reads your batch from your student ID and applies the payment rule for that b
 
 1. Open **[uiu-fee.pages.dev](https://uiu-fee.pages.dev)**.
 2. Enter your student ID, registered credits and fee per credit.
-3. Choose Yes or No for the spouse waiver and for any other scholarship or waiver.
-4. Add what you have already paid this trimester, if anything.
-5. Select **Calculate**.
+3. If you have any, enter your first-time retake or repeat credits, and the credits of other courses that don't get a waiver or scholarship.
+4. Choose Yes or No for the spouse waiver and for any other scholarship or waiver.
+5. Add what you have already paid this trimester, if anything.
+6. Select **Calculate**.
 
 ## How installments work
 
@@ -50,10 +52,24 @@ It reads your batch from your student ID and applies the payment rule for that b
 
 These percentages are running totals, not separate payments. UIU can fine you Tk. 500 each time you miss one.
 
+## Retake, thesis and project courses
+
+Not every course gets the same discount, so the calculator handles your credits in three groups:
+
+| Your credits | Waiver or scholarship | What you pay |
+|---|---|---|
+| Regular courses | Yes | Fee after your waiver or scholarship |
+| Retake or repeat, first time | No | 50% of the course fee |
+| Thesis, project or capstone, internship, and second or later retakes | No | Full course fee |
+
+Enter the second group under **First-time Retake/Repeat Credits** and the third under **Credits Not Eligible for Regular Waiver/Scholarship**. Count each credit only once. Whatever is left of your registered credits is treated as regular.
+
+The 50% reduction works once for each course. If you retake the same course again, you pay the full fee.
+
 ## See where every taka goes
 
 <div align="center">
-<img src="docs/breakdown.png" alt="A fee breakdown showing tuition, a 25% scholarship on 13 credits, the trimester fee and the total" width="600">
+<img src="docs/breakdown.png" alt="A fee breakdown for 15 credits: 9 regular credits with a 25% scholarship, 3 first-time retake credits at half price, 3 project credits at full price, the trimester fee and the total" width="600">
 </div>
 
 ## Your privacy
@@ -67,4 +83,4 @@ This is an unofficial student tool, not connected to UIU, and its result is an e
 - **Two awards together:** UIU's published policy allows only the best one. If you choose a spouse waiver and another award, the calculator shows the total both ways.
 - **Not included:** transport and gymnasium fees, and the B. Pharm program, which runs on semesters.
 
-Fees and dates come from UIU's [tuition fees](https://www.uiu.ac.bd/admission/tuition-fees-payment-policies/tuition-fees-waiver/) and [academic calendar](https://www.uiu.ac.bd/academics/calendar/) pages.
+Fees and dates come from UIU's [tuition fees](https://www.uiu.ac.bd/admission/tuition-fees-payment-policies/tuition-fees-waiver/) and [academic calendar](https://www.uiu.ac.bd/academics/calendar/) pages, and its [retake and repeat fee notice](https://www.uiu.ac.bd/notice/notice-regarding-waiver-of-course-fee-of-retake-repeat-courses/).

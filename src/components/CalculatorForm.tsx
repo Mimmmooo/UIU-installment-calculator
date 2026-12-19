@@ -64,6 +64,23 @@ export function CalculatorForm({ ref, values, errors, history, onChange, onSubmi
         />
       </div>
 
+      <NumberField
+        id="firstRetakeCredits"
+        label="First-time Retake/Repeat Credits (optional)"
+        hint={`Only for courses you are retaking or repeating for the first time. These get ${policy.firstRetakeReductionPercent}% off, but no waiver or scholarship.`}
+        value={values.firstRetakeCredits}
+        error={errors.firstRetakeCredits}
+        onChange={(firstRetakeCredits) => onChange({ firstRetakeCredits })}
+      />
+      <NumberField
+        id="nonWaivableCredits"
+        label="Credits Not Eligible for Regular Waiver/Scholarship (optional)"
+        hint="Thesis, project or capstone, internship, and second or later retakes, all at full fee. Don’t count first-time retakes again here."
+        value={values.nonWaivableCredits}
+        error={errors.nonWaivableCredits}
+        onChange={(nonWaivableCredits) => onChange({ nonWaivableCredits })}
+      />
+
       <YesNoField
         name="spouse"
         label="Spouse waiver?"

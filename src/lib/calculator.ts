@@ -1,8 +1,13 @@
 import { policy } from "./policy";
 
 export interface FeeInput {
+  /** All registered credits, including the two special categories below. */
   credits: number;
   feePerCredit: number;
+  /** Credits of courses retaken or repeated for the first time. */
+  firstRetakeCredits?: number;
+  /** Other credits without regular awards: thesis, project, internship, later retakes. */
+  nonWaivableCredits?: number;
   /** 0 when the student has no spouse waiver. */
   spousePercent: number;
   otherWaiverPercent?: number;
@@ -10,7 +15,9 @@ export interface FeeInput {
 }
 
 export interface FeeBreakdown {
-  baseTuition: number;
+  /** Credits that regular awards can apply to, and their full tuition. */
+  regularCredits: number;
+  regularTuition: number;
   spouseAmount: number;
   tuitionAfterSpouse: number;
   secondAwardCredits: number;
@@ -18,6 +25,10 @@ export interface FeeBreakdown {
   secondAwardBase: number;
   secondAwardPercent: number;
   secondAwardAmount: number;
+  /** Full tuition of first-time retakes, and the reduction on it. */
+  firstRetakeTuition: number;
+  firstRetakeReduction: number;
+  nonWaivableTuition: number;
   netTuition: number;
   trimesterFee: number;
   total: number;
@@ -29,41 +40,63 @@ export interface FeeBreakdown {
 const taka = (n: number) => Math.round(n + 1e-6);
 
 /**
- * Spouse waiver first, on all credits. Then the larger of the other waiver and
- * the scholarship, on what remains of at most 13 credits.
+ * Splits the credits into three groups that never overlap:
+ * - regular credits: spouse waiver first, then the larger of the other waiver
+ *   and the scholarship, on what remains of at most 13 credits;
+ * - first-time retakes and repeats: only their own 50% reduction;
+ * - other non-waivable credits: full fee.
  *
- * Running balances are rounded and the discounts are the differences between
- * them, so the displayed lines always add up to the displayed total.
+ * Each amount is the change in a rounded running balance, so the displayed
+ * lines always add up to the displayed total.
  */
 export function calculateFees(input: FeeInput): FeeBreakdown {
-  const { credits, feePerCredit, spousePercent } = input;
+  const { credits, feePerCredit, spousePercent, firstRetakeCredits = 0, nonWaivableCredits = 0 } = input;
   const secondAwardPercent = Math.max(input.otherWaiverPercent ?? 0, input.scholarshipPercent ?? 0);
-  const { trimesterFee, secondAwardCreditCap } = policy;
+  const { trimesterFee, secondAwardCreditCap, firstRetakeReductionPercent } = policy;
 
-  const base = credits * feePerCredit;
-  const afterSpouse = base * (1 - spousePercent / 100);
-  const secondAwardCredits = Math.min(credits, secondAwardCreditCap);
-  const cappedBase = secondAwardCredits * feePerCredit;
-  const secondAwardBase = cappedBase * (1 - spousePercent / 100);
-  const net = Math.max(0, afterSpouse - (secondAwardBase * secondAwardPercent) / 100);
+  const regularCredits = Math.max(0, credits - firstRetakeCredits - nonWaivableCredits);
+  const regular = regularCredits * feePerCredit;
+  const spouse = (regular * spousePercent) / 100;
+  const secondAwardCredits = Math.min(regularCredits, secondAwardCreditCap);
+  const cappedRegular = secondAwardCredits * feePerCredit;
+  const secondAwardBase = cappedRegular * (1 - spousePercent / 100);
+  const secondAward = (secondAwardBase * secondAwardPercent) / 100;
+  const firstRetake = firstRetakeCredits * feePerCredit;
+  const reduction = (firstRetake * firstRetakeReductionPercent) / 100;
+  const nonWaivable = nonWaivableCredits * feePerCredit;
 
-  const baseTuition = taka(base);
-  const tuitionAfterSpouse = taka(afterSpouse);
-  const netTuition = taka(net);
-  const bestSingleAward = Math.max((base * spousePercent) / 100, (cappedBase * secondAwardPercent) / 100);
+  let exact = 0;
+  const add = (amount: number) => {
+    const before = taka(exact);
+    exact += amount;
+    return Math.abs(taka(exact) - before);
+  };
+  const regularTuition = add(regular);
+  const spouseAmount = add(-spouse);
+  const secondAwardAmount = add(-secondAward);
+  const firstRetakeTuition = add(firstRetake);
+  const firstRetakeReduction = add(-reduction);
+  const nonWaivableTuition = add(nonWaivable);
+  const netTuition = taka(exact);
+
+  const bestSingleAward = Math.max(spouse, (cappedRegular * secondAwardPercent) / 100);
 
   return {
-    baseTuition,
-    spouseAmount: baseTuition - tuitionAfterSpouse,
-    tuitionAfterSpouse,
+    regularCredits,
+    regularTuition,
+    spouseAmount,
+    tuitionAfterSpouse: regularTuition - spouseAmount,
     secondAwardCredits,
     secondAwardBase: taka(secondAwardBase),
     secondAwardPercent,
-    secondAwardAmount: tuitionAfterSpouse - netTuition,
+    secondAwardAmount,
+    firstRetakeTuition,
+    firstRetakeReduction,
+    nonWaivableTuition,
     netTuition,
     trimesterFee,
     total: netTuition + trimesterFee,
-    bestAwardOnlyTotal: taka(base - bestSingleAward) + trimesterFee,
+    bestAwardOnlyTotal: taka(regular - bestSingleAward + firstRetake - reduction + nonWaivable) + trimesterFee,
   };
 }
 

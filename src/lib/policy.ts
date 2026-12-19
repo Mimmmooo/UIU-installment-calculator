@@ -28,6 +28,11 @@ export const policy = {
   publishedFeePerCredit: 6500,
   spouseWaiverPercent: 20,
   secondAwardCreditCap: 13,
+  /**
+   * Course fee reduction the first time a course is retaken or repeated. It
+   * replaces the regular awards, which never apply to retakes or repeats.
+   */
+  firstRetakeReductionPercent: 50,
   /** Minimum credits UIU requires for the sibling/spouse waiver. */
   waiverMinimumCredits: { undergraduate: 9, graduate: 6 },
   installmentRates: [0.4, 0.3, 0.3] as [number, number, number],
@@ -59,6 +64,7 @@ export const policy = {
       name: "Scholarship and waiver policy",
       url: `${UIU}/admission/tuition-fees-payment-policies/scholarship-tuition-fee-and-other-fees-waiver-policy/`,
     },
+    { name: "Retake and repeat fee notice", url: `${UIU}/notice/notice-regarding-waiver-of-course-fee-of-retake-repeat-courses/` },
     { name: "Admission procedure", url: `${UIU}/admission/admission-procedure/` },
     { name: "Academic calendar", url: `${UIU}/academics/calendar/` },
     { name: "UIU contacts", url: `${UIU}/important-contact/` },
