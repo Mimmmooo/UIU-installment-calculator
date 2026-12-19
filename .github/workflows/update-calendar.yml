@@ -1,0 +1,47 @@
+name: Update calendar
+
+on:
+  schedule:
+    - cron: "23 3 * * 0,3" # Sunday and Wednesday, 9:23 in Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: update-calendar
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Read the UIU calendar
+        run: node scripts/update-calendar.mjs
+      - name: Look for new dates
+        id: diff
+        run: git diff --quiet || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Test and build
+        if: steps.diff.outputs.changed
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Open a pull request
+        if: steps.diff.outputs.changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c calendar-update
+          git commit -m "Update installment dates" src/lib/trimesters.json
+          git push --force origin calendar-update
+          if [ "$(gh pr list --head calendar-update --state open --json number --jq length)" = 0 ]; then
+            gh pr create --head calendar-update --title "Update installment dates" \
+              --body "UIU's calendar has new installment dates. Compare them with https://www.uiu.ac.bd/academics/calendar/ and merge to publish."
+          fi
