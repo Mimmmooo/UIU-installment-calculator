@@ -17,15 +17,17 @@ npm run build    # type-check and build to dist/
 
 ## Deploy
 
-The app is served as static files by Cloudflare Workers, using `wrangler.jsonc`. Connect this repository under Workers & Pages in the Cloudflare dashboard:
+The site is at https://uiu-fee.pages.dev, served as static files by Cloudflare Pages. The Pages project is connected to this repository with these settings:
 
 | Setting | Value |
 |---|---|
-| Worker name | `uiu-installment-calculator` (the same as `name` in `wrangler.jsonc`) |
+| Project name | `uiu-fee` |
+| Production branch | `main` |
+| Framework preset | None |
 | Build command | `npm run build` |
-| Deploy command | `npx wrangler deploy` |
+| Build output directory | `dist` |
 
-Each push to `main` then publishes a new version.
+Each push to `main` publishes a new version. Security headers are in `public/_headers`.
 
 ## Installment dates
 
