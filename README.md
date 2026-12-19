@@ -1,49 +1,70 @@
+<div align="center">
+
 # UIU Installment Calculator
 
-A web app that estimates a UIU trimester fee and the amount to pay by each installment deadline to avoid the Tk. 500 fine. It has no login, backend or tracking. Everything runs in the browser, and only student IDs are saved, in `localStorage`.
+**Know how much to pay, and by when, so you don't get the Tk. 500 late fine.**
 
-It is unofficial and not connected to UIU.
+### [Open the calculator: uiu-fee.pages.dev](https://uiu-fee.pages.dev)
 
-## Run it
+Free, no sign-in, works on any phone or computer.
 
-Needs Node.js 24.
+<img src="docs/desktop.png" alt="The calculator on a computer, with the form on the left and a payment plan showing each installment on the right" width="850">
 
-```sh
-npm install
-npm run dev      # local development
-npm test         # unit and interface tests
-npm run build    # type-check and build to dist/
-```
+</div>
 
-## Deploy
+## What it does
 
-The site is at https://uiu-fee.pages.dev, served as static files by Cloudflare Pages. The Pages project is connected to this repository with these settings:
+Enter your credits and fee per credit, and the calculator shows:
 
-| Setting | Value |
-|---|---|
-| Project name | `uiu-fee` |
-| Production branch | `main` |
-| Framework preset | None |
-| Build command | `npm run build` |
-| Build output directory | `dist` |
+- **Your total fee** for the trimester, including the Tk. 6,500 trimester fee.
+- **What to pay by each deadline**, with the current installment dates.
+- **What you still owe**, if you enter the amount you have already paid.
+- **Your waiver or scholarship**, taken off step by step.
 
-Each push to `main` publishes a new version. Security headers are in `public/_headers`.
+It reads your batch from your student ID and applies the payment rule for that batch.
 
-## Installment dates
+## On your phone
 
-The dates are in `src/lib/trimesters.json`. The "Update calendar" workflow reads UIU's calendar every Sunday and Wednesday and opens a pull request when the dates change. Check the dates and merge it to publish them.
+<div align="center">
+<img src="docs/mobile-form.png" alt="The form on a phone" width="300">
+&nbsp;&nbsp;&nbsp;
+<img src="docs/mobile-plan.png" alt="The payment plan on a phone" width="300">
+</div>
 
-It needs one repository setting: Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests".
+## How to use it
 
-If a page is incomplete, has inconsistent dates or describes different fine rules, the workflow fails and changes nothing. Check the calendar, then edit the file by hand. You can also run `npm run update-calendar` locally.
+1. Open **[uiu-fee.pages.dev](https://uiu-fee.pages.dev)**.
+2. Enter your student ID, registered credits and fee per credit.
+3. Choose Yes or No for the spouse waiver and for any other scholarship or waiver.
+4. Add what you have already paid this trimester, if anything.
+5. Select **Calculate**.
 
-## Fees and rules
+## How installments work
 
-Everything else is in `src/lib/policy.ts`: fees, waiver rates and batch rules. Compare it with the pages listed in `sources` each trimester, then update `lastVerifiedAt`.
+| Stage | Batch 252 and later | Batch 251 and earlier |
+|---|---|---|
+| Registration | Tk. 20,000 | No fixed amount in the calendar |
+| By the 1st deadline | 40% of the remaining fee | 40% of the total fee |
+| By the 2nd deadline | 70% of the remaining fee | 70% of the total fee |
+| By the 3rd deadline | The full fee | The full fee |
 
-Still to confirm with UIU:
+These percentages are running totals, not separate payments. UIU can fine you Tk. 500 each time you miss one.
 
-- **Spouse waiver with another award.** The app takes the spouse waiver first, then the other award. UIU's published policy allows only the best one. When a student selects both, the app shows both totals.
-- **GPA 3.00 to start a spouse waiver.** The first batch it applies to is unknown, so `spouseInitialGpaFromBatch` is `null` and the app shows a warning.
-- **The 13-credit limit** on the second award, and which award types it covers.
-- **Batch from the student ID.** Check the 4th to 6th digits against real IDs from several programs.
+## See where every taka goes
+
+<div align="center">
+<img src="docs/breakdown.png" alt="A fee breakdown showing tuition, a 25% scholarship on 13 credits, the trimester fee and the total" width="600">
+</div>
+
+## Your privacy
+
+Everything is calculated in your browser, and nothing you enter is sent anywhere. Only the student IDs you use are saved, on your own device, so you don't have to type them again. **Clear history** removes them.
+
+## Before you pay
+
+This is an unofficial student tool, not connected to UIU, and its result is an estimate rather than a bill. Confirm your fee, waiver and deadlines with UIU Finance & Accounts.
+
+- **Two awards together:** UIU's published policy allows only the best one. If you choose a spouse waiver and another award, the calculator shows the total both ways.
+- **Not included:** transport and gymnasium fees, and the B. Pharm program, which runs on semesters.
+
+Fees and dates come from UIU's [tuition fees](https://www.uiu.ac.bd/admission/tuition-fees-payment-policies/tuition-fees-waiver/) and [academic calendar](https://www.uiu.ac.bd/academics/calendar/) pages.

@@ -1,8 +1,8 @@
 import trimesters from "./trimesters.json";
 
 /**
- * Every UIU policy value the app uses. Review this file each trimester
- * (see README, "Updating the policy"). Nothing here is fetched at runtime.
+ * Every UIU policy value the app uses. Compare it with the pages in `sources`
+ * each trimester, then update `lastVerifiedAt`. Nothing is fetched at runtime.
  */
 export interface RegistrationRule {
   /** First and last admission batch the rule covers, inclusive. */
